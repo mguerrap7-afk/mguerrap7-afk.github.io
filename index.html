@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Aceleración con fricción - Calculadora y animación</title>
+<style>
+  body { background:#071029; color:#e6eef8; font-family:Arial, sans-serif; padding:20px; text-align:center; }
+  .card { background:#0f1724; width:820px; margin:12px auto; padding:18px; border-radius:10px; box-shadow:0 6px 18px rgba(0,0,0,0.6); }
+  label { display:inline-block; width:160px; text-align:right; margin-right:8px; color:#9fb0c8; }
+  input { width:140px; padding:8px; margin:6px; border-radius:6px; border:none; }
+  button { padding:10px 16px; margin:8px; border-radius:8px; border:none; background:#38bdf8; color:#04263a; font-weight:700; cursor:pointer; }
+  #info { margin-top:12px; color:#fef3c7; text-align:left; }
+  canvas { display:block; margin:14px auto; background:#071029; border-radius:8px; border:1px solid rgba(255,255,255,0.04); }
+  .small { font-size:13px; color:#9fb0c8; }
+  .row { margin:8px 0; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h2>Aceleración de una caja con fricción</h2>
+  <p class="small">Introduce los datos y pulsa <b>Calcular y Animar</b>. Por defecto la fuerza es 200 N y μ = 0.4.</p>
+
+  <div style="text-align:center;">
+    <div class="row">
+      <label for="masa">Masa m (kg)</label>
+      <input id="masa" type="number" value="50" step="0.1" />
+      <label for="fuerza" style="width:120px; margin-left:20px;">Fuerza aplicada F (N)</label>
+      <input id="fuerza" type="number" value="200" step="1" />
+    </div>
+
+    <div class="row">
+      <label for="coef">Coeficiente de fricción μ</label>
+      <input id="coef" type="number" value="0.4" step="0.01" />
+      <label for="angulo" style="width:120px; margin-left:20px;">Ángulo de la fuerza (°)</label>
+      <input id="angulo" type="number" value="0" step="1" />
+    </div>
+
+    <button onclick="calcularYAnimar()">Calcular y Animar</button>
+    <button onclick="resetear()">Reset</button>
+  </div>
+
+  <div id="info"></div>
+</div>
+
+<canvas id="sim" width="760" height="220"></canvas>
+
+<script>
+const g = 9.81;
+const canvas = document.getElementById('sim');
+const ctx = canvas.getContext('2d');
+
+let running = false;
+let x = 80;      // posición horizontal del bloque
+let v = 0;       // velocidad
+let a = 0;       // aceleración (m/s^2)
+let scale = 40;  // escala visual para movimiento
+
+function calcularYAnimar() {
+  // leer entradas
+  const m = parseFloat(document.getElementById('masa').value) || 1;
+  const F_input = parseFloat(document.getElementById('fuerza').value) || 0;
+  const mu = parseFloat(document.getElementById('coef').value) || 0;
+  const angDeg = parseFloat(document.getElementById('angulo').value) || 0;
+
+  // interpretar F_input como Newtons (si el usuario escribió "200 kg" en el enunciado original, asumimos que quiso decir 200 N)
+  const F = F_input;
+
+  // componente horizontal y vertical de la fuerza aplicada
+  const angRad = angDeg * Math.PI / 180;
+  const Fx = F * Math.cos(angRad);
+  const Fy = F * Math.sin(angRad);
+
+  // Fuerza normal: N = m*g - Fy (si Fy apunta hacia arriba reduce la normal; si la fuerza tiene componente hacia abajo la aumenta)
+  const N = m * g - Fy;
+
+  // Fuerza de fricción máxima: f = μ * N
+  const f = mu * N;
+
+  // Fuerza neta horizontal: F_net = Fx - f (si Fx < f, el bloque no se mueve en sentido positivo; permitimos aceleración negativa)
+  const Fnet = Fx - f;
+
+  // Aceleración: a = F_net / m
+  a = Fnet / m;
+
+  // Mostrar resultados con pasos
+  document.getElementById('info').innerHTML = `
+    <p><b>Datos:</b> m = ${m.toFixed(2)} kg; F = ${F.toFixed(2)} N; μ = ${mu.toFixed(2)}; ángulo = ${angDeg.toFixed(1)}°</p>
+    <p><b>Cálculos:</b></p>
+    <p class="small">Componente horizontal de la fuerza: \\(F_x = F\\cos\\theta = ${Fx.toFixed(3)}\\ \\text{N}\\)</p>
+    <p class="small">Componente vertical de la fuerza: \\(F_y = F\\sin\\theta = ${Fy.toFixed(3)}\\ \\text{N}\\)</p>
+    <p class="small">Fuerza normal: \\(N = m g - F_y = ${N.toFixed(3)}\\ \\text{N}\\)</p>
+    <p class="small">Fuerza de fricción (máxima): \\(f = \\mu N = ${f.toFixed(3)}\\ \\text{N}\\)</p>
+    <p class="small">Fuerza neta horizontal: \\(F_{net} = F_x - f = ${Fnet.toFixed(3)}\\ \\text{N}\\)</p>
+    <p><b>Resultado:</b> Aceleración \\(a = \\dfrac{F_{net}}{m} = ${a.toFixed(3)}\\ \\text{m/s}^2\\)</p>
+    <p class="small">Nota: si \\(F_x < f\\) el bloque no se movería en la dirección positiva; aquí se muestra la aceleración resultante (puede ser negativa).</p>
+  `;
+
+  // reiniciar animación
+  x = 80;
+  v = 0;
+  running = true;
+  requestAnimationFrame(animar);
+}
+
+function resetear() {
+  running = false;
+  x = 80; v = 0; a = 0;
+  document.getElementById('info').innerHTML = '';
+  dibujarEscena();
+}
+
+function dibujarEscena() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // suelo
+  ctx.fillStyle = '#0b2a3a';
+  ctx.fillRect(0, 170, canvas.width, 18);
+
+  // rastro de movimiento (línea)
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.beginPath();
+  ctx.moveTo(60, 190);
+  ctx.lineTo(canvas.width - 60, 190);
+  ctx.stroke();
+
+  // bloque
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(x, 130, 60, 40);
+  ctx.fillStyle = '#04263a';
+  ctx.font = '14px Arial';
+  ctx.fillText('Caja', x + 18, 155);
+
+  // flecha de fuerza aplicada (hacia la derecha, ajustable por ángulo)
+  const F = parseFloat(document.getElementById('fuerza').value) || 0;
+  const angDeg = parseFloat(document.getElementById('angulo').value) || 0;
+  const angRad = angDeg * Math.PI / 180;
+  const arrowLen = Math.min(60, Math.abs(F) / 4 + 10);
+
+  const fx = x + 30;
+  const fy = 130;
+  const ex = fx + arrowLen * Math.cos(angRad);
+  const ey = fy - arrowLen * Math.sin(angRad);
+
+  ctx.strokeStyle = '#f1c40f';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy);
+  ctx.lineTo(ex, ey);
+  ctx.stroke();
+
+  // cabeza de flecha
+  ctx.beginPath();
+  ctx.moveTo(ex, ey);
+  ctx.lineTo(ex - 8 * Math.cos(angRad - 0.4), ey + 8 * Math.sin(angRad - 0.4));
+  ctx.lineTo(ex - 8 * Math.cos(angRad + 0.4), ey + 8 * Math.sin(angRad + 0.4));
+  ctx.closePath();
+  ctx.fillStyle = '#f1c40f';
+  ctx.fill();
+
+  // etiqueta de aceleración
+  ctx.fillStyle = '#fef3c7';
+  ctx.font = '13px Arial';
+  ctx.fillText('a = ' + a.toFixed(3) + ' m/s²', 600, 40);
+}
+
+function animar() {
+  if (!running) return;
+
+  const dt = 0.04; // paso temporal
+  v += a * dt;
+  x += v * dt * scale;
+
+  dibujarEscena();
+
+  // detener si sale del canvas
+  if (x > canvas.width - 120 || x < 20) {
+    running = false;
+    return;
+  }
+
+  // si la aceleración es muy pequeña y la velocidad también, detener (estático)
+  if (Math.abs(a) < 1e-4 && Math.abs(v) < 1e-3) {
+    running = false;
+    return;
+  }
+
+  requestAnimationFrame(animar);
+}
+
+// dibujar escena inicial
+dibujarEscena();
+</script>
+
+</body>
+</html>
